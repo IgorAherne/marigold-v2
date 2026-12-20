@@ -1,0 +1,72 @@
+# G-buffer TexVerse masters (scripts/texverse/prepare_texverse.py): 1024-px views cropped
+# to the object. The manifests are "<lit jpg> <material png>" lines, read by the
+# Arb-Objaverse loader, which reads any such manifest.
+texverse_train_material_1024:
+  name: GenericDataset
+  disp_name: texverse_train_material_1024
+  sampling_weight: 1.0
+  manifest_cfg:
+    name: GenericManifest
+    manifest_graph:
+      - LoadArbObjaverseManifest:
+          base_dir: ${oc.env:TEXVERSE_DIR,${oc.env:DEPTH_ASSETS_DIR,./assets}/datasets/texverse}
+          manifest: texverse_material_train.txt
+          label_key: material_path
+  transform:
+    - ReadTexVerseMaterial: {}
+    # the master's scale or below: nothing is enlarged
+    - RandomSizeRGBAlbedo:
+        sizes: [512, 768, 1024]
+        albedo_key: material_gt
+    - RandomHorizontalFlipAlbedo:
+        p: 0.5
+        include_keys: [rgb_norm, rgb_int, material_gt, valid_mask]
+
+texverse_val_material_1024:
+  name: GenericDataset
+  disp_name: texverse_val_material_1024
+  manifest_cfg:
+    name: GenericManifest
+    manifest_graph:
+      - LoadArbObjaverseManifest:
+          base_dir: ${oc.env:TEXVERSE_DIR,${oc.env:DEPTH_ASSETS_DIR,./assets}/datasets/texverse}
+          manifest: texverse_material_val.txt
+          label_key: material_path
+          verify_files: true
+  transform:
+    - ReadTexVerseMaterial: {}
+  validation_steps:
+    - RunInference: {}
+    - ComputeMaterialMetrics:
+        pred_key: out/material_pred
+        gt_key: material_gt
+        mask_key: valid_mask
+
+texverse_vis_material_1024:
+  name: GenericDataset
+  disp_name: texverse_vis_material_1024
+  manifest_cfg:
+    name: GenericManifest
+    manifest_graph:
+      - LoadArbObjaverseManifest:
+          base_dir: ${oc.env:TEXVERSE_DIR,${oc.env:DEPTH_ASSETS_DIR,./assets}/datasets/texverse}
+          manifest: texverse_material_vis.txt
+          label_key: material_path
+          verify_files: true
+  transform:
+    - ReadTexVerseMaterial: {}
+  validation_steps:
+    - RunInference: {}
+    - VisualizeRGB:
+        batch_key: rgb_norm
+        folder_name: input_rgb
+        file_path_key: rgb_path
+        value_range: [-1, 1]
+    - VisualizeMaterialComparison:
+        rgb_key: rgb_norm
+        pred_key: out/material_pred
+        gt_key: material_gt
+        mask_key: valid_mask
+        folder_name: material_comparison
+        file_path_key: rgb_path
+        max_error: 1.0

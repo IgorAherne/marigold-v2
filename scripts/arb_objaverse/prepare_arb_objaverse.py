@@ -10,9 +10,9 @@ by object into train/val/vis manifests of ``<color png> <albedo png>`` lines.
 
 The material set: one line of statistics per object over its orm maps
 (``material_stats.tsv``); objects whose labels are mostly a default, or one constant
-value, are left out by the material experiment's rule (``labels.py``;
-``material_left_out.txt`` says which and why), the rest split the same way into
-``<color png> <orm png>`` manifests.
+value, are left out by the material experiment's rule (``labels.py``, shared with the
+G-buffer TexVerse script; ``material_left_out.txt`` says which and why), the rest split
+the same way into ``<color png> <orm png>`` manifests.
 ``--material_manifests`` rewrites only those, from the statistics, in seconds.
 Finished groups are skipped on rerun.
 """

@@ -95,8 +95,9 @@ def _parse_args() -> argparse.Namespace:
         "--qwen21-material",
         action="store_true",
         help="Only what the Qwen-Image 2.1 material training needs: "
-        "Qwen-Image-2.1-Turbo and DINOv3 (needs `hf auth login`); its Arb-Objaverse "
-        "data comes from scripts/arb_objaverse/prepare_arb_objaverse.py.",
+        "Qwen-Image-2.1-Turbo and DINOv3 (needs `hf auth login`); its data comes "
+        "from scripts/arb_objaverse/prepare_arb_objaverse.py (or, chosen explicitly, "
+        "scripts/texverse/prepare_texverse.py).",
     )
     parser.add_argument(
         "--include-layereddepth-syn",

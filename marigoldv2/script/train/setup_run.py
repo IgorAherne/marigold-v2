@@ -50,9 +50,18 @@ def parse_args():
     )
     parser.add_argument("--no_wandb", action="store_true", help="Disable W&B logging.")
     parser.add_argument("--no_cuda", action="store_true", help="Do not use CUDA.")
+    parser.add_argument(
+        "overrides",
+        nargs="*",
+        metavar="key=value",
+        help="Settings merged over the config (OmegaConf dot-list), e.g. "
+        "optimization.max_iter=1000; saved with the run's config.",
+    )
     args = parser.parse_args()
     if args.resume_run is None and args.config is None:
         parser.error("--config is required unless --resume_run is given")
+    if args.resume_run is not None and args.overrides:
+        parser.error("a resumed run keeps its saved config: no key=value settings")
     return args
 
 
@@ -72,7 +81,9 @@ def setup_run():
         if "use_paths_from" in cfg.paths:
             cfg.paths = cfg.paths[cfg.paths.use_paths_from]
     else:
-        cfg = recursive_load_config(args.config)
+        cfg = OmegaConf.merge(
+            recursive_load_config(args.config), OmegaConf.from_dotlist(args.overrides)
+        )
         if "use_paths_from" in cfg.paths:
             cfg.paths = cfg.paths[cfg.paths.use_paths_from]
         experiment_name = clean_folder_name(

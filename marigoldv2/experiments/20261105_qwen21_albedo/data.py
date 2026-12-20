@@ -5,7 +5,9 @@ Both PNGs went through Blender 3.3's Filmic view (white albedo is code 206), whi
 ``blender33_filmic_inverse.txt`` undoes. The albedo becomes linear in [0, 1] like
 Hypersim's; the lit picture is shown either as rendered (Filmic) or re-encoded as
 plain sRGB with clipped highlights, so the model sees both tone curves.
-``read_lit_picture`` is shared with the material experiment's reader.
+The lit picture's reading (``read_lit_picture``, ``put_lit_picture``,
+``coverage_masks``) is shared with the material experiment's readers, and the manifest
+loader reads any ``<picture> <label>`` manifest.
 """
 
 import random
@@ -34,8 +36,9 @@ _FILMIC_TO_SRGB = np.round(
 
 @register("manifest_transform")
 class LoadArbObjaverseManifest:
-    """Read ``<manifest>`` lines ``<color png> <label png>`` relative to ``base_dir``;
-    the label's path goes under ``label_key`` (the albedo, or the material's orm map)."""
+    """Read ``<manifest>`` lines ``<color picture> <label picture>`` relative to
+    ``base_dir``; the label's path goes under ``label_key`` (Arb-Objaverse's albedo or
+    orm map, or a G-buffer TexVerse material picture)."""
 
     def __init__(self, base_dir, manifest, verify_files=False, label_key="albedo_path"):
         self.base_dir = Path(base_dir)
@@ -67,32 +70,41 @@ class LoadArbObjaverseManifest:
         return manifest
 
 
-def read_lit_picture(sample, srgb_p, min_code):
-    """The lit RGBA picture at ``annotation["rgb_path"]`` over black -> ``rgb_norm`` /
-    ``rgb_int``; returns the pixels the object covers at all and the loss mask, both
-    [1, H, W].
-
-    ``srgb_p`` is the chance the picture is re-encoded as plain sRGB (0 keeps it as
-    rendered, for validation). Pixels whose brightest channel is under ``min_code``
-    (as rendered) say nothing about their surface, so the loss mask (fully covered
-    and lit) leaves them out: the point-light renders leave much of an object in the
-    dark. Labels stay on every covered pixel, lit or not, because the DINOv3 loss
-    reads the whole picture and would otherwise learn the shadows as black holes;
-    only the uncovered background is zeroed, where the label PNGs hold stray codes.
-    """
-    rgba = np.asarray(Image.open(sample["annotation"]["rgb_path"]).convert("RGBA"))
-    codes, alpha = rgba[..., :3], rgba[..., 3:].astype(np.float32) / 255.0
-    lit = codes.max(axis=-1) >= min_code
-    if srgb_p > 0 and random.random() < srgb_p:
-        codes = _FILMIC_TO_SRGB[codes]
-    rgb = np.round(codes.astype(np.float32) * alpha).astype(np.uint8)
+def put_lit_picture(sample, rgb):
+    """A lit picture over black (H x W x 3 codes) -> ``rgb_int`` / ``rgb_norm``."""
     rgb = torch.from_numpy(rgb.transpose(2, 0, 1).copy())
     sample["rgb_int"] = rgb.int()
     sample["rgb_norm"] = rgb.float() / 255.0 * 2.0 - 1.0
     sample["orig_rgb"] = sample["rgb_int"]
     sample.setdefault("meta", {})["orig_res"] = list(rgb.shape[-2:])
-    covered = torch.from_numpy(rgba[..., 3] > 0)[None]
-    return covered, torch.from_numpy((rgba[..., 3] >= 250) & lit)[None]
+
+
+def coverage_masks(alpha, codes, min_code):
+    """The pixels an object covers at all, and the loss mask, both [1, H, W], from its
+    coverage (``alpha``, 0-255) and its lit picture's ``codes`` as rendered.
+
+    Pixels whose brightest channel is under ``min_code`` say nothing about their
+    surface, so the loss mask (fully covered and lit) leaves them out: some lights
+    leave much of an object in the dark. Labels stay on every covered pixel, lit or
+    not, because the DINOv3 loss reads the whole picture and would otherwise learn the
+    shadows as black holes; only the uncovered background is zeroed.
+    """
+    lit = codes.max(axis=-1) >= min_code
+    covered = torch.from_numpy(alpha > 0)[None]
+    return covered, torch.from_numpy((alpha >= 250) & lit)[None]
+
+
+def read_lit_picture(sample, srgb_p, min_code):
+    """The lit RGBA picture at ``annotation["rgb_path"]`` over black -> ``rgb_norm`` /
+    ``rgb_int``; returns ``coverage_masks``. ``srgb_p`` is the chance the picture is
+    re-encoded as plain sRGB (0 keeps it as rendered, for validation)."""
+    rgba = np.asarray(Image.open(sample["annotation"]["rgb_path"]).convert("RGBA"))
+    codes, alpha = rgba[..., :3], rgba[..., 3:].astype(np.float32) / 255.0
+    masks = coverage_masks(rgba[..., 3], codes, min_code)
+    if srgb_p > 0 and random.random() < srgb_p:
+        codes = _FILMIC_TO_SRGB[codes]
+    put_lit_picture(sample, np.round(codes.astype(np.float32) * alpha).astype(np.uint8))
+    return masks
 
 
 @register("dataset_transform")
