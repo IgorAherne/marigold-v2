@@ -1,7 +1,7 @@
 # The material run continued from a checkpoint's weights (its trainables.safetensors
 # copied into the folder below) with a fresh optimizer and a learning rate of its own:
 # for a run whose schedule has run out before its scores have. Everything else is the
-# first run's yaml.
+# first run's yaml; scripts/qwen21/train_material.py asks for the material set again.
 base_config:
   - marigoldv2/experiments/20261218_qwen21_material/training_material_qwen21.yaml
 

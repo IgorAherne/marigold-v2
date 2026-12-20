@@ -30,7 +30,14 @@ What differs:
   and constants are uploaded once.
 - `QwenImage21Decode` recomputes the decoder in the backward pass (`checkpoint:
   true`): bit-identical output. At 1024x768 a step otherwise peaks at 28.6 GiB on a
-  32 GB RTX 5090 (18.5 GiB with it, 2.06 vs 1.95 s a step; DINOv3 not included).
+  32 GB RTX 5090 (18.5 GiB with it, 2.06 vs 1.95 s a step; DINOv3 not included). Its
+  final clamp to [-1, 1] passes the gradients that pull a value back into range
+  (`_ClampInward`).
+- The bf16 LoRA and decoder are updated through float32 masters
+  (`marigoldv2/trainer/adamw8bit.py`): written straight into bf16, an update under half
+  a weight's last bit was lost whole. Both changes came after the first run below; the
+  roughness + metallic README (`../20261218_qwen21_material`) says why, and what they
+  meant for the learning rate.
 - `compile_blocks: true` runs each DiT block through torch.compile: about 20 % off a
   step, losses within bf16 rounding of eager. Each new picture size compiles once
   (~20 s). RTX 5090, without DINOv3: Hypersim 1024x768 1.67 s / 18.5 GiB; Arb-Objaverse
@@ -64,13 +71,13 @@ AdamW8bit state, the scheduler, the samplers and the random states). The validat
 is 400 pictures (200 Hypersim, 200 Arb-Objaverse: one HDRI and one point-light
 picture per object), so budget a few minutes for each.
 
-## First run (2026-11-06, one RTX 5090, 14 h)
+## First run (one RTX 5090, 14 h; before the float32 masters and the gradient-passing clamp)
 
 - Validation PSNR at 2k / 10k / 20k / 30k steps: Hypersim 19.1 / 22.8 / 24.1 / 24.1,
   Arb-Objaverse 20.1 / 21.7 / 22.3 / 22.2. Flat after 20k, where the learning rate
-  reaches its floor: 20k steps would do. Best mean MAE at 24k. The Hypersim
-  validation frames are held out from scenes that are also trained on, so they are
-  easier than Marigold V2's test-split numbers; Arb-Objaverse is split by object.
+  reaches its floor. Best mean MAE at 24k. The Hypersim validation frames are held out
+  from scenes that are also trained on, so they are easier than Marigold V2's
+  test-split numbers; Arb-Objaverse is split by object.
 - Hypersim IID test split with `evaluation/albedo/eval_qwen_albedo_hypersim.py`
   (every 5th frame: 1,048 frames, 43 of 44 scenes, native 1024x768, checkpoint 30k):
   PSNR 21.47, SSIM 0.834, LPIPS 0.167 (Marigold V2 on Qwen-Image-Edit-2509: 20.78 /

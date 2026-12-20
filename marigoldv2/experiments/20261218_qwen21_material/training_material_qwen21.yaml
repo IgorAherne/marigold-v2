@@ -5,7 +5,8 @@ base_config:
 
 # The material set trained on, one of material_datasets: arb_objaverse (the default:
 # CC-BY / CC0 objects only) or texverse (G-buffer TexVerse, whose models keep their own
-# licences). train.py takes it as material_dataset=texverse.
+# licences: see the README). scripts/qwen21/train_material.py asks at every start;
+# train.py takes it as material_dataset=texverse.
 material_dataset: arb_objaverse
 material_datasets:
   arb_objaverse:

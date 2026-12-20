@@ -26,7 +26,7 @@ are. ``--manifests`` rewrites the manifests from the statistics in seconds.
 Licences: the dataset's renders are released as CC0, but the 3D models they show keep
 the licences they carry where they came from, non-commercial and share-alike ones among
 them. Nothing here filters by licence: every asset the rule keeps is written. The
-material training uses this set only when chosen (``material_dataset=texverse``).
+material training uses this set only when chosen (``scripts/qwen21/train_material.py``).
 """
 
 from __future__ import annotations
