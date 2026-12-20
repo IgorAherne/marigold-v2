@@ -25,6 +25,9 @@ def main() -> None:
         "checkpoints", nargs="+", help="Checkpoint folders, each with " + NAME
     )
     args = parser.parse_args()
+    folders = [Path(folder).resolve() for folder in args.checkpoints]
+    if len(set(folders)) != len(folders):
+        raise SystemExit("A checkpoint is named twice: it would count twice in the mean.")
 
     total, dtypes = None, None
     for folder in args.checkpoints:

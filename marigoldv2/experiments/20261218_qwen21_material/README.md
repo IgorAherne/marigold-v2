@@ -182,8 +182,11 @@ python scripts/qwen21/train_material.py --output_dir output/train_runs --no_wand
 ## What to look at
 
 - `evaluation/eval-<validation set>-iter002000.txt`:
-  - `material_mae` against `material_flat_mae`. Until it is clearly below, the network
-    answers one grey per picture: a low `material_mae` alone proves nothing.
+  - `material_mae` beside `material_flat_mae`, what the best single value per picture
+    would score: on a set of mostly uniform objects a low `material_mae` alone proves
+    nothing. That value is picked with the label in hand, so it is a hard bar: a network
+    can stay above it and still tell the materials apart (the next figures and the
+    pictures say whether it does).
   - `metal_accuracy` against 1 - `metal_share`, and `metallic_mae_metal`: near the
     metal pixels' own mean value, the network has learnt "never metal". Glossy paint and
     dark surfaces read as metal are the known mistakes of such networks.

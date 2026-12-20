@@ -41,7 +41,8 @@ class ComputeMaterialMetrics:
     """Per picture, over the mask: each channel's MAE and PSNR, and ``material_mae``, the
     mean of the two MAEs (the main metric). Beside each MAE its ``..._flat_mae``: what the
     best single value for that picture would score (the label's mean distance from its
-    median). A network must fall clearly below it; one that does not answers no detail.
+    median): how much of a low MAE the labels' own flatness gives away. It is picked with
+    the label in hand, so a network may stay above it and still tell the materials apart.
 
     Over all masked pixels of the set (pixel weighted): the metallic MAE where the label
     is metal (``metallic_mae_metal``) and where it is not (``metallic_mae_nonmetal``),

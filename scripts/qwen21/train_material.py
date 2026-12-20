@@ -48,6 +48,14 @@ SETS = {
 }
 DEFAULT = "arb_objaverse"
 SETTING = re.compile(r"[A-Za-z_][\w.]*=")  # a key=value setting for train.py
+# The yaml's ``dataset``: the train / val / vis sets of the chosen material set.
+CHOSEN_SETS = "${material_datasets.${material_dataset}}"
+OTHER_SETS = (
+    "The config's `dataset` is no longer the chosen material set's (a `dataset.*` "
+    "setting, or a yaml with a `dataset` section of its own): the run would train on "
+    "other sets than the one named above, so nothing started. Change the sets under "
+    "`material_datasets` instead."
+)
 
 EXPLANATION = """\
 Which material set should this run train on?
@@ -83,9 +91,11 @@ def ask() -> str:
 
 
 def can_ask() -> bool:
-    """Whether someone can answer: standard input is a terminal, and this process is not
-    a background job of it (which would be stopped by reading it)."""
-    if sys.stdin is None or not sys.stdin.isatty():
+    """Whether someone can answer: standard input and output are a terminal (a question
+    written into a log would wait unseen), and this process is not a background job of
+    it (which would be stopped by reading it)."""
+    streams = (sys.stdin, sys.stdout)
+    if not all(stream is not None and stream.isatty() for stream in streams):
         return False
     try:
         return os.getpgrp() == os.tcgetpgrp(sys.stdin.fileno())
@@ -168,6 +178,8 @@ def main() -> None:
         cfg = OmegaConf.merge(
             recursive_load_config(args.config), OmegaConf.from_dotlist(settings)
         )
+        if OmegaConf.to_container(cfg, resolve=False).get("dataset") != CHOSEN_SETS:
+            sys.exit(OTHER_SETS)
         train_args = ["--config", args.config, *train_args, settings[-1]]
 
     missing = [f"  {path}" for path in manifests(cfg) if not path.is_file()]
