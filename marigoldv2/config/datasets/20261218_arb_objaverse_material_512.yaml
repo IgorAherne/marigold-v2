@@ -1,0 +1,72 @@
+arb_objaverse_train_material_512:
+  name: GenericDataset
+  disp_name: arb_objaverse_train_material_512
+  sampling_weight: 1.0
+  manifest_cfg:
+    name: GenericManifest
+    manifest_graph:
+      - LoadArbObjaverseManifest:
+          base_dir: ${oc.env:ARB_OBJAVERSE_DIR,${oc.env:DEPTH_ASSETS_DIR,./assets}/datasets/arb_objaverse}
+          manifest: arb_objaverse_material_train.txt
+          label_key: orm_path
+  transform:
+    - ReadArbObjaverseMaterial:
+        srgb_p: 0.5
+    # 512 as rendered, or enlarged to the scale of our 1024-px views
+    - RandomSizeRGBAlbedo:
+        sizes: [512, 768, 1024]
+        albedo_key: material_gt
+    - RandomHorizontalFlipAlbedo:
+        p: 0.5
+        include_keys: [rgb_norm, rgb_int, material_gt, valid_mask]
+
+arb_objaverse_val_material_512:
+  name: GenericDataset
+  disp_name: arb_objaverse_val_material_512
+  manifest_cfg:
+    name: GenericManifest
+    manifest_graph:
+      - LoadArbObjaverseManifest:
+          base_dir: ${oc.env:ARB_OBJAVERSE_DIR,${oc.env:DEPTH_ASSETS_DIR,./assets}/datasets/arb_objaverse}
+          manifest: arb_objaverse_material_val.txt
+          label_key: orm_path
+          verify_files: true
+  transform:
+    - ReadArbObjaverseMaterial:
+        srgb_p: 0.0
+  validation_steps:
+    - RunInference: {}
+    - ComputeMaterialMetrics:
+        pred_key: out/material_pred
+        gt_key: material_gt
+        mask_key: valid_mask
+
+arb_objaverse_vis_material_512:
+  name: GenericDataset
+  disp_name: arb_objaverse_vis_material_512
+  manifest_cfg:
+    name: GenericManifest
+    manifest_graph:
+      - LoadArbObjaverseManifest:
+          base_dir: ${oc.env:ARB_OBJAVERSE_DIR,${oc.env:DEPTH_ASSETS_DIR,./assets}/datasets/arb_objaverse}
+          manifest: arb_objaverse_material_vis.txt
+          label_key: orm_path
+          verify_files: true
+  transform:
+    - ReadArbObjaverseMaterial:
+        srgb_p: 0.0
+  validation_steps:
+    - RunInference: {}
+    - VisualizeRGB:
+        batch_key: rgb_norm
+        folder_name: input_rgb
+        file_path_key: rgb_path
+        value_range: [-1, 1]
+    - VisualizeMaterialComparison:
+        rgb_key: rgb_norm
+        pred_key: out/material_pred
+        gt_key: material_gt
+        mask_key: valid_mask
+        folder_name: material_comparison
+        file_path_key: rgb_path
+        max_error: 1.0

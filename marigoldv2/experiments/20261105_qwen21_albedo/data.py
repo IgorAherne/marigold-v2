@@ -5,6 +5,7 @@ Both PNGs went through Blender 3.3's Filmic view (white albedo is code 206), whi
 ``blender33_filmic_inverse.txt`` undoes. The albedo becomes linear in [0, 1] like
 Hypersim's; the lit picture is shown either as rendered (Filmic) or re-encoded as
 plain sRGB with clipped highlights, so the model sees both tone curves.
+``read_lit_picture`` is shared with the material experiment's reader.
 """
 
 import random
@@ -33,28 +34,30 @@ _FILMIC_TO_SRGB = np.round(
 
 @register("manifest_transform")
 class LoadArbObjaverseManifest:
-    """Read ``<manifest>`` lines ``<color png> <albedo png>`` relative to ``base_dir``."""
+    """Read ``<manifest>`` lines ``<color png> <label png>`` relative to ``base_dir``;
+    the label's path goes under ``label_key`` (the albedo, or the material's orm map)."""
 
-    def __init__(self, base_dir, manifest, verify_files=False):
+    def __init__(self, base_dir, manifest, verify_files=False, label_key="albedo_path"):
         self.base_dir = Path(base_dir)
         self.manifest = self.base_dir / manifest
         self.verify_files = bool(verify_files)
+        self.label_key = str(label_key)
 
     def __call__(self, manifest):
         if not self.manifest.is_file():
             raise FileNotFoundError(f"Arb-Objaverse manifest missing: {self.manifest}")
         lines = self.manifest.read_text(encoding="utf-8").split("\n")
         for line in filter(None, (s.strip() for s in lines)):
-            color, albedo = line.split()
-            rgb_path, albedo_path = self.base_dir / color, self.base_dir / albedo
-            if self.verify_files and not (rgb_path.is_file() and albedo_path.is_file()):
+            color, label = line.split()
+            rgb_path, label_path = self.base_dir / color, self.base_dir / label
+            if self.verify_files and not (rgb_path.is_file() and label_path.is_file()):
                 raise FileNotFoundError(f"{self.manifest}: missing files for {line}")
             key = f"arb_{color.replace('/', '_')}"
             if key in manifest:
                 raise ValueError(f"Duplicate manifest key: {key}")
             manifest[key] = {
                 "rgb_path": str(rgb_path),
-                "albedo_path": str(albedo_path),
+                self.label_key: str(label_path),
                 # The object id names the visualisation files: every object's first
                 # picture is called color_0_00.png.
                 "scene": rgb_path.parent.name,
@@ -64,19 +67,38 @@ class LoadArbObjaverseManifest:
         return manifest
 
 
-@register("dataset_transform")
-class ReadArbObjaversePair:
-    """Lit RGBA picture over black -> ``rgb_norm``/``rgb_int``; Filmic albedo PNG ->
-    linear ``albedo_gt``; fully covered pixels the light reached -> ``valid_mask``.
+def read_lit_picture(sample, srgb_p, min_code):
+    """The lit RGBA picture at ``annotation["rgb_path"]`` over black -> ``rgb_norm`` /
+    ``rgb_int``; returns the pixels the object covers at all and the loss mask, both
+    [1, H, W].
 
     ``srgb_p`` is the chance the picture is re-encoded as plain sRGB (0 keeps it as
     rendered, for validation). Pixels whose brightest channel is under ``min_code``
-    (as rendered) say nothing about their colour, so the losses skip them: the
-    point-light renders leave much of an object in the dark. The albedo itself stays
-    on every covered pixel, lit or not, because the DINOv3 loss reads the whole
-    picture and would otherwise learn the shadows as black holes; only the
-    uncovered background is zeroed, where the PNG holds a few stray codes.
+    (as rendered) say nothing about their surface, so the loss mask (fully covered
+    and lit) leaves them out: the point-light renders leave much of an object in the
+    dark. Labels stay on every covered pixel, lit or not, because the DINOv3 loss
+    reads the whole picture and would otherwise learn the shadows as black holes;
+    only the uncovered background is zeroed, where the label PNGs hold stray codes.
     """
+    rgba = np.asarray(Image.open(sample["annotation"]["rgb_path"]).convert("RGBA"))
+    codes, alpha = rgba[..., :3], rgba[..., 3:].astype(np.float32) / 255.0
+    lit = codes.max(axis=-1) >= min_code
+    if srgb_p > 0 and random.random() < srgb_p:
+        codes = _FILMIC_TO_SRGB[codes]
+    rgb = np.round(codes.astype(np.float32) * alpha).astype(np.uint8)
+    rgb = torch.from_numpy(rgb.transpose(2, 0, 1).copy())
+    sample["rgb_int"] = rgb.int()
+    sample["rgb_norm"] = rgb.float() / 255.0 * 2.0 - 1.0
+    sample["orig_rgb"] = sample["rgb_int"]
+    sample.setdefault("meta", {})["orig_res"] = list(rgb.shape[-2:])
+    covered = torch.from_numpy(rgba[..., 3] > 0)[None]
+    return covered, torch.from_numpy((rgba[..., 3] >= 250) & lit)[None]
+
+
+@register("dataset_transform")
+class ReadArbObjaversePair:
+    """Lit picture per ``read_lit_picture``; Filmic albedo PNG -> linear
+    ``albedo_gt``; fully covered pixels the light reached -> ``valid_mask``."""
 
     def __init__(
         self, srgb_p=0.5, min_code=8, output_key="albedo_gt", mask_key="valid_mask"
@@ -87,25 +109,14 @@ class ReadArbObjaversePair:
         self.mask_key = str(mask_key)
 
     def __call__(self, sample):
-        annotation = sample["annotation"]
-        rgba = np.asarray(Image.open(annotation["rgb_path"]).convert("RGBA"))
-        codes, alpha = rgba[..., :3], rgba[..., 3:].astype(np.float32) / 255.0
-        lit = codes.max(axis=-1) >= self.min_code
-        if self.srgb_p > 0 and random.random() < self.srgb_p:
-            codes = _FILMIC_TO_SRGB[codes]
-        rgb = np.round(codes.astype(np.float32) * alpha).astype(np.uint8)
-        rgb = torch.from_numpy(rgb.transpose(2, 0, 1).copy())
-        sample["rgb_int"] = rgb.int()
-        sample["rgb_norm"] = rgb.float() / 255.0 * 2.0 - 1.0
-        sample["orig_rgb"] = sample["rgb_int"]
-        sample.setdefault("meta", {})["orig_res"] = list(rgb.shape[-2:])
-
-        albedo = np.asarray(Image.open(annotation["albedo_path"]).convert("RGB"))
+        covered, valid = read_lit_picture(sample, self.srgb_p, self.min_code)
+        albedo = np.asarray(
+            Image.open(sample["annotation"]["albedo_path"]).convert("RGB")
+        )
         linear = np.clip(_FILMIC_TO_LINEAR[albedo], 0.0, 1.0).astype(np.float32)
-        covered = torch.from_numpy(rgba[..., 3] > 0)[None]
         albedo = torch.from_numpy(linear.transpose(2, 0, 1).copy())
         sample[self.output_key] = torch.where(covered, albedo, torch.zeros_like(albedo))
-        sample[self.mask_key] = torch.from_numpy((rgba[..., 3] >= 250) & lit)[None]
+        sample[self.mask_key] = valid
         return sample
 
 

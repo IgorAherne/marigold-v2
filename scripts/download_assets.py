@@ -92,6 +92,13 @@ def _parse_args() -> argparse.Namespace:
         "DINOv3 (needs `hf auth login`) and the Hypersim RGB shards.",
     )
     parser.add_argument(
+        "--qwen21-material",
+        action="store_true",
+        help="Only what the Qwen-Image 2.1 material training needs: "
+        "Qwen-Image-2.1-Turbo and DINOv3 (needs `hf auth login`); its Arb-Objaverse "
+        "data comes from scripts/arb_objaverse/prepare_arb_objaverse.py.",
+    )
+    parser.add_argument(
         "--include-layereddepth-syn",
         action="store_true",
         help=(
@@ -499,7 +506,7 @@ def main() -> None:
     checkpoints = assets / "checkpoints"
     datasets = assets / "datasets"
     missing_dinov3 = False
-    if args.qwen21_albedo:
+    if args.qwen21_albedo or args.qwen21_material:
         _download_snapshot(
             "Qwen/Qwen-Image-2.1-Turbo",
             checkpoints / "Qwen-Image-2.1-Turbo",
@@ -540,7 +547,7 @@ def main() -> None:
             repo_type="model",
         )
 
-    if not args.skip_datasets:
+    if not (args.skip_datasets or args.qwen21_material):
         if not args.skip_training_data:
             hypersim_root = datasets / "marigold_train"
             _download_snapshot(
@@ -582,8 +589,8 @@ def main() -> None:
 
     if missing_dinov3:
         raise SystemExit(
-            "[missing] DINOv3, which the albedo training needs: accept its terms on "
-            "Hugging Face, run `hf auth login`, and rerun this command."
+            "[missing] DINOv3, which the Qwen-Image 2.1 trainings need: accept its "
+            "terms on Hugging Face, run `hf auth login`, and rerun this command."
         )
     print(f"[done] Assets are available under {assets}", flush=True)
 

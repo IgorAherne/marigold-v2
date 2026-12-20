@@ -45,7 +45,7 @@ hf auth login                                           # after accepting the DI
 export DEPTH_DOWNLOAD_FILE_TIMEOUT=7200                 # a killed transfer starts over: give each 4.5 GB shard time
 python scripts/download_assets.py --qwen21-albedo       # Qwen-Image-2.1-Turbo (32.5 GB), DINOv3, Hypersim RGB (127 GB)
 bash scripts/hypersim_albedo/download_and_preprocess_hypersim_albedo.sh   # checks for 500 GB free, writes ~275 GB
-python scripts/arb_objaverse/prepare_arb_objaverse.py   # 15 zips: ~150 GB down, ~96 GB kept (~6.3k objects)
+python scripts/arb_objaverse/prepare_arb_objaverse.py   # 15 zips: ~150 GB down, ~104 GB kept (~6.3k objects, their orm maps too)
 python scripts/qwen21/make_prompt_embeds.py
 python marigoldv2/script/train/train.py \
   --config marigoldv2/experiments/20261105_qwen21_albedo/training_albedo_qwen21.yaml \
