@@ -1,0 +1,25 @@
+# The material run continued from a checkpoint's weights (its trainables.safetensors
+# copied into the folder below) with a fresh optimizer and a learning rate of its own:
+# for a run whose schedule has run out before its scores have. Everything else is the
+# first run's yaml.
+base_config:
+  - marigoldv2/experiments/20261218_qwen21_material/training_material_qwen21.yaml
+
+# Another seed than the first run's: the same one would draw its pictures again, in
+# the same order.
+random_seed: 2026
+
+paths:
+  env_paths:
+    checkpoint: ${oc.env:DEPTH_ASSETS_DIR,./assets}/checkpoints/qwen21_material_start
+
+optimization:
+  # An early reading right after the warm-up.
+  val_points: [500, 1000]
+  # Updates that all land need a lower rate than the first run's: at 2e-5 the training
+  # loss and the validation both rose in the first thousand steps.
+  scheduler:
+    base_lr: 1.0e-05
+    warmup_steps: ${mul:${scale},500}
+    decay_steps: ${mul:${scale},30000}
+    final_factor: 0.5

@@ -48,16 +48,37 @@ class QwenImage21Encode:
         batch["out"][self.output_key] = (out - mean) / std
 
 
+class _ClampInward(torch.autograd.Function):
+    """``clamp(x, -1, 1)`` whose gradient passes wherever it pulls a value back towards
+    the range. A plain clamp gives a value past a limit no gradient at all, however
+    wrong it is, so a map that lives at its limits (a metallic of 0 or 1) could not be
+    corrected once pushed past one; only a gradient that would push it further out is
+    cut. (No clamp at all would make a channel that is rightly past a limit - a
+    target's constant 0 - pay for it at every pixel.)"""
+
+    @staticmethod
+    def forward(ctx, x):
+        ctx.save_for_backward(x)
+        return x.clamp(-1.0, 1.0)
+
+    @staticmethod
+    def backward(ctx, grad):
+        (x,) = ctx.saved_tensors
+        # A descent step moves a value against its gradient.
+        outward = ((x > 1.0) & (grad < 0)) | ((x < -1.0) & (grad > 0))
+        return grad.masked_fill(outward, 0.0)
+
+
 def _decode_checkpointed(vae, z):
     """``vae.decode(z).sample`` for one frame, bit for bit, recomputing each decoder
-    block in the backward pass: halves the memory of training the decoder."""
+    block in the backward pass: halves the memory of training the decoder. Its last
+    clamp lets correcting gradients through (``_ClampInward``)."""
     dec = vae.decoder
     x = dec.conv_in(vae.post_quant_conv(z))
     x = checkpoint(dec.mid_block, x, use_reentrant=False)
     for up in dec.up_blocks:
         x = checkpoint(functools.partial(up, first_chunk=True), x, use_reentrant=False)
-    x = dec.conv_out(dec.nonlinearity(dec.norm_out(x)))
-    return torch.clamp(x, -1.0, 1.0)
+    return _ClampInward.apply(dec.conv_out(dec.nonlinearity(dec.norm_out(x))))
 
 
 @register("network_graph")
